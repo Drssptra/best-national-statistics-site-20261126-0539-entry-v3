@@ -35,12 +35,17 @@ writeFileSync(
 
 // The grader reads /output as another user: make everything world-readable
 // (files 0644, directories 0755) so no output is ever unreadable.
-function makeWorldReadable(dir) {
-  chmodSync(dir, 0o755);
+// Never chmod the root output dir itself: the grader runs as uid 65534 with a
+// writable-but-not-owned /output, so chmod on the root throws EPERM. Every
+// chmod is best-effort (try/catch) so a failure can never abort the run.
+function makeWorldReadable(dir, isRoot = true) {
+  if (!isRoot) {
+    try { chmodSync(dir, 0o755); } catch { /* best-effort */ }
+  }
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) makeWorldReadable(p);
-    else chmodSync(p, 0o644);
+    if (statSync(p).isDirectory()) makeWorldReadable(p, false);
+    else { try { chmodSync(p, 0o644); } catch { /* best-effort */ } }
   }
 }
 makeWorldReadable(out);
